@@ -186,6 +186,7 @@ export async function createNfe(_prev: NfeState, formData: FormData): Promise<Nf
         valor: parsed.valor,
         data_emissao: parsed.data_emissao,
         data_vencimento: vencimento,
+        nfe_id: nfe.id,
         created_by: user?.id ?? null,
       })
       .select("id")
@@ -212,7 +213,18 @@ export async function updateNfe(id: string, _prev: NfeState, formData: FormData)
   if (!(await anoCadastrado(ano))) return { error: ERRO_ANO(ano) };
 
   const supabase = await createClient();
-  const { data: atual } = await supabase.from("nfes").select("lancamento_id").eq("id", id).maybeSingle();
+  const { data: atual } = await supabase.from("nfes").select("lancamento_id,valor").eq("id", id).maybeSingle();
+
+  // Contas a receber ligadas a essa nota (uma, ou mais se houve baixa parcial com saldo)
+  const { data: contas } = await supabase.from("lancamentos").select("id,status").eq("nfe_id", id);
+  const ligadas = contas ?? [];
+
+  if (ligadas.length > 1 && Math.round(Number(atual?.valor ?? 0) * 100) !== Math.round(parsed.valor * 100)) {
+    return {
+      error:
+        "Essa nota já foi dividida em mais de uma parcela em Contas a receber. Para mudar o valor, ajuste as parcelas em Lançamentos.",
+    };
+  }
 
   const { error } = await supabase
     .from("nfes")
@@ -225,8 +237,20 @@ export async function updateNfe(id: string, _prev: NfeState, formData: FormData)
     .eq("id", id);
   if (error) return { error: error.message };
 
-  // Mantém a conta a receber vinculada em dia (se ainda não foi recebida)
-  if (atual?.lancamento_id) {
+  // Mantém as contas a receber em dia (as já recebidas ficam como estão)
+  if (ligadas.length > 0) {
+    await supabase
+      .from("lancamentos")
+      .update({
+        numero_nota: parsed.numero,
+        cliente_fornecedor: nomeDoTomador(parsed.tomador),
+        data_emissao: parsed.data_emissao,
+        // o valor so acompanha a nota quando ela tem uma unica conta ainda em aberto
+        ...(ligadas.length === 1 ? { valor: parsed.valor } : {}),
+      })
+      .eq("nfe_id", id)
+      .neq("status", "recebido");
+  } else if (atual?.lancamento_id) {
     await supabase
       .from("lancamentos")
       .update({
@@ -247,7 +271,9 @@ export async function excluirNfe(id: string) {
   const supabase = await createClient();
   const { data: nfe } = await supabase.from("nfes").select("lancamento_id,arquivo_path").eq("id", id).maybeSingle();
 
-  // A conta a receber só é removida se ainda não foi recebida
+  // As contas a receber da nota (a original e os saldos de baixas parciais) só são
+  // removidas se ainda não foram recebidas
+  await supabase.from("lancamentos").delete().eq("nfe_id", id).neq("status", "recebido");
   if (nfe?.lancamento_id) {
     await supabase.from("lancamentos").delete().eq("id", nfe.lancamento_id).neq("status", "recebido");
   }

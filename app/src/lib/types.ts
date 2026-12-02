@@ -35,6 +35,7 @@ export type Lancamento = {
   grupo_parcelamento: string | null;
   transferencia_par_id: string | null;
   caixinha_id: string | null;
+  nfe_id: string | null;
   created_at: string;
   updated_at: string;
 };

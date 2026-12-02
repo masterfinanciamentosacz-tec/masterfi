@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { Entidade, LancamentoCategoria, LancamentoTipo } from "@/lib/types";
+import { formatBRL, formatDate, todayISO } from "@/lib/format";
 
 export type LancamentoFormState = { error: string | null; ok?: boolean };
 
@@ -152,10 +153,110 @@ export async function updateLancamento(
 
 export async function marcarComoPago(id: string) {
   const supabase = await createClient();
-  const today = new Date().toISOString().slice(0, 10);
-  await supabase.from("lancamentos").update({ data_pagamento: today }).eq("id", id);
+  await supabase.from("lancamentos").update({ data_pagamento: todayISO() }).eq("id", id);
   revalidatePath("/lancamentos");
   revalidatePath("/dashboard");
+}
+
+const emCentavos = (n: number) => Math.round(n * 100);
+
+// Baixa de uma conta (a receber ou a pagar) informando quanto realmente entrou/saiu.
+// Se foi menos que o valor da conta, o saldo pode virar uma nova parcela. O saldo e sempre
+// "valor da conta - valor baixado", entao a soma das parcelas nunca passa do valor original
+// (no caso de uma NFE, o valor da nota).
+export async function baixarLancamento(
+  id: string,
+  _prev: LancamentoFormState,
+  formData: FormData
+): Promise<LancamentoFormState> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const { data: l } = await supabase.from("lancamentos").select("*").eq("id", id).maybeSingle();
+  if (!l) return { error: "Lançamento não encontrado." };
+  if (["pago", "recebido", "cancelado"].includes(l.status)) {
+    return { error: "Esse lançamento já foi baixado." };
+  }
+
+  const recebe = l.tipo === "receita";
+  const valorConta = Number(l.valor);
+  const valorBaixa = Number(String(formData.get("valor_baixa") || "").replace(",", "."));
+  const dataBaixa = String(formData.get("data_baixa") || "");
+
+  if (!dataBaixa) return { error: "Informe a data." };
+  if (!Number.isFinite(valorBaixa) || valorBaixa <= 0) {
+    return { error: `Informe o valor ${recebe ? "recebido" : "pago"}.` };
+  }
+  if (emCentavos(valorBaixa) > emCentavos(valorConta)) {
+    return {
+      error: `O valor não pode passar de ${formatBRL(valorConta)}, que é o valor da ${l.nfe_id ? "nota" : "conta"}. Para mudar o valor, use Editar.`,
+    };
+  }
+
+  const saldo = (emCentavos(valorConta) - emCentavos(valorBaixa)) / 100;
+  const criarSaldo = saldo > 0 && formData.get("criar_saldo") === "on";
+  const vencimentoSaldo = String(formData.get("vencimento_saldo") || "");
+  if (criarSaldo && !vencimentoSaldo) return { error: "Informe o vencimento do saldo." };
+
+  // Baixa total: so registra a data
+  if (saldo === 0) {
+    const { error } = await supabase.from("lancamentos").update({ data_pagamento: dataBaixa }).eq("id", id);
+    if (error) return { error: error.message };
+    revalidatePath("/lancamentos");
+    revalidatePath("/dashboard");
+    revalidatePath("/nfe");
+    return { error: null, ok: true };
+  }
+
+  // Baixa parcial: cria o saldo antes de mexer na conta original, para nao perder a diferenca
+  let saldoId: string | null = null;
+  if (criarSaldo) {
+    const { data: novo, error: erroNovo } = await supabase
+      .from("lancamentos")
+      .insert({
+        tipo: l.tipo,
+        categoria: l.categoria,
+        entidade: l.entidade,
+        descricao: l.descricao,
+        numero_nota: l.numero_nota,
+        cliente_fornecedor: l.cliente_fornecedor,
+        valor: saldo,
+        data_emissao: l.data_emissao,
+        data_vencimento: vencimentoSaldo,
+        nfe_id: l.nfe_id,
+        observacoes: `Saldo da baixa parcial de ${formatDate(dataBaixa)}: ${recebe ? "recebido" : "pago"} ${formatBRL(valorBaixa)} de ${formatBRL(valorConta)}.`,
+        created_by: user?.id ?? null,
+      })
+      .select("id")
+      .single();
+    if (erroNovo || !novo) return { error: `Não consegui criar a parcela do saldo: ${erroNovo?.message ?? "erro desconhecido"}` };
+    saldoId = novo.id;
+  }
+
+  const nota = criarSaldo
+    ? `Baixa parcial em ${formatDate(dataBaixa)}: ${recebe ? "recebido" : "pago"} ${formatBRL(valorBaixa)} de ${formatBRL(valorConta)}. Saldo de ${formatBRL(saldo)} lançado em nova parcela.`
+    : `Baixa em ${formatDate(dataBaixa)}: ${recebe ? "recebido" : "pago"} ${formatBRL(valorBaixa)} de ${formatBRL(valorConta)}. Diferença de ${formatBRL(saldo)} não será cobrada.`;
+
+  const { error: erroUpdate } = await supabase
+    .from("lancamentos")
+    .update({
+      valor: valorBaixa,
+      data_pagamento: dataBaixa,
+      observacoes: [l.observacoes, nota].filter(Boolean).join("\n"),
+    })
+    .eq("id", id);
+
+  if (erroUpdate) {
+    if (saldoId) await supabase.from("lancamentos").delete().eq("id", saldoId);
+    return { error: erroUpdate.message };
+  }
+
+  revalidatePath("/lancamentos");
+  revalidatePath("/dashboard");
+  revalidatePath("/nfe");
+  return { error: null, ok: true };
 }
 
 export async function excluirLancamento(id: string) {
