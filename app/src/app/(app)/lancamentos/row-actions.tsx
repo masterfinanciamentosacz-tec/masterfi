@@ -31,7 +31,7 @@ function BaixaForm({ lancamento, onDone }: { lancamento: Lancamento; onDone: () 
   const temSaldo = saldo > 0;
   // Sem vencimento digitado, sugere 10 dias depois da data da baixa
   const vencimentoEfetivo = vencimento || (data ? addDaysISO(data, 10) : "");
-  const origem = lancamento.nfe_id ? "da nota" : "da conta";
+  const origem = "da conta";
 
   return (
     <form action={formAction} className="space-y-3">

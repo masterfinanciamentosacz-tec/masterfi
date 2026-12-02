@@ -191,7 +191,7 @@ export async function baixarLancamento(
   }
   if (emCentavos(valorBaixa) > emCentavos(valorConta)) {
     return {
-      error: `O valor não pode passar de ${formatBRL(valorConta)}, que é o valor da ${l.nfe_id ? "nota" : "conta"}. Para mudar o valor, use Editar.`,
+      error: `O valor não pode passar de ${formatBRL(valorConta)}, que é o valor da conta. Para mudar o valor, use Editar.`,
     };
   }
 
