@@ -19,7 +19,7 @@ export default function LoginPage() {
           className="bg-surface border border-border rounded-xl p-6 shadow-xl shadow-black/20"
         >
           <h1 className="text-lg font-semibold mb-1">Entrar</h1>
-          <p className="text-sm text-muted mb-6">Acesse o painel financeiro da Master Financiamentos.</p>
+          <p className="text-sm text-muted mb-6">Acesse o painel financeiro da conta Master.</p>
 
           <label className="block text-sm mb-1.5 text-muted">E-mail</label>
           <input

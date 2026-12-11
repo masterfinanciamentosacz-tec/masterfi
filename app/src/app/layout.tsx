@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Master Financiamentos | ERP Financeiro",
-  description: "Controle financeiro da Master Financiamentos",
+  title: "Master Assessoria Imobiliária | ERP Financeiro",
+  description: "Controle financeiro da Master Assessoria Imobiliária",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

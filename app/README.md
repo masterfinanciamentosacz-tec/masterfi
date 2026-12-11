@@ -1,4 +1,4 @@
-# Master Financiamentos — ERP Financeiro
+# Master Assessoria Imobiliária — ERP Financeiro
 
 Sistema interno para controlar tudo que gera entrada ou saída de dinheiro: notas fiscais emitidas/recebidas, valores a pagar/receber, despesas, vencimentos, pagamentos e o resultado financeiro mensal.
 

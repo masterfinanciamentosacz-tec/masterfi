@@ -5,10 +5,11 @@ export function Logo({ className = "", height = 32 }: { className?: string; heig
   return (
     <Image
       src="/logo.png"
-      alt="Master Financiamentos"
+      alt="Master Assessoria Imobiliária"
       width={width}
       height={height}
       priority
+      unoptimized
       className={className}
     />
   );

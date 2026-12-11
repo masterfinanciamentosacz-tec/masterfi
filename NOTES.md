@@ -1,4 +1,4 @@
-# Master Financiamentos — ERP financeiro
+# Master Assessoria Imobiliária — ERP financeiro
 
 ## Stack
 - Next.js (App Router, TypeScript, Tailwind) — em `app/`
