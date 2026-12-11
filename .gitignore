@@ -4,3 +4,4 @@ node_modules/
 !.env.local.example
 *.tsbuildinfo
 .DS_Store
+logos/
